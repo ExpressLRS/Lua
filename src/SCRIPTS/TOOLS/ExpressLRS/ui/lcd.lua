@@ -243,7 +243,12 @@ function UI.incrField(step)
   if field.type <= crsf.CONST.FIELD_FLOAT then
     min = field.min or 0
     max = field.max or 0
-    step = (field.step or 1) * step
+    -- Wheel speed is 1, 5 or 50; doubled when turning fast, capped at 5% of the range
+    local accel = getRotEncSpeed()
+    if accel > 1 then
+      accel = math.min(accel * 2, math.floor((max - min) / 20))
+    end
+    step = (field.step or 1) * step * math.max(accel, 1)
   elseif field.type == crsf.CONST.FIELD_TEXT_SELECTION then
     min = 0
     max = #field.values - 1
