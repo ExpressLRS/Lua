@@ -89,10 +89,10 @@ local rateConfigs = {
 
 -- rx_config_pwm_t per Output Ch
 local pwmChannelConfig = {
-  [1] = { inputChannel = 1, mode = 0, inverted = 0 },
-  [2] = { inputChannel = 2, mode = 1, inverted = 0 },
-  [3] = { inputChannel = 3, mode = 2, inverted = 1 },
-  [4] = { inputChannel = 4, mode = 0, inverted = 0 },
+  [1] = { inputChannel = 1, mode = 0, inverted = 0, stretch = 0, failsafeMode = 0, failsafePos = 1500 },
+  [2] = { inputChannel = 2, mode = 1, inverted = 0, stretch = 1, failsafeMode = 0, failsafePos = 2523 },
+  [3] = { inputChannel = 3, mode = 2, inverted = 1, stretch = 0, failsafeMode = 1, failsafePos = 988 },
+  [4] = { inputChannel = 4, mode = 0, inverted = 0, stretch = 0, failsafeMode = 2, failsafePos = 476 },
 }
 
 -- Colour firmware gives each widget its own frame queue: a shared log with
@@ -558,7 +558,7 @@ local rxDevice = {
   serialNo = CRSF.ELRS_SERIAL_ID,
   hwVer = 0,
   swVer = 0x00040100, -- 4.1.0
-  fieldCount = 26,
+  fieldCount = 32,
   params = {
     {
       id = 1,
@@ -637,6 +637,35 @@ local rxDevice = {
       options = "Off;On",
       value = 0,
       units = "",
+    },
+    {
+      id = 30,
+      parent = 8,
+      type = CRSF.TEXT_SELECTION,
+      name = "Stretch",
+      options = "Off;On",
+      value = 0,
+      units = "",
+    },
+    {
+      id = 31,
+      parent = 8,
+      type = CRSF.TEXT_SELECTION,
+      name = "Failsafe",
+      options = "Set Pos;No Pulses;Last Pos",
+      value = 0,
+      units = "",
+    },
+    -- Hidden unless Failsafe is Set Pos
+    {
+      id = 32,
+      parent = 8,
+      type = CRSF.UINT16,
+      name = "Failsafe Pos",
+      value = 1500,
+      min = 476,
+      max = 2523,
+      units = "us",
     },
 
     { id = 13, parent = 8, type = CRSF.FOLDER, name = "PWM Ch1" },
@@ -1291,8 +1320,21 @@ local function mockPush(command, data)
                 if invertParam then
                   invertParam.value = cfg.inverted
                 end
+                local stretchParam = findParam(device, 30)
+                local failsafeModeParam = findParam(device, 31)
+                local failsafePosParam = findParam(device, 32)
+                if stretchParam then
+                  stretchParam.value = cfg.stretch
+                end
+                if failsafeModeParam then
+                  failsafeModeParam.value = cfg.failsafeMode
+                end
+                if failsafePosParam then
+                  failsafePosParam.value = cfg.failsafePos
+                  failsafePosParam.hidden = (cfg.failsafeMode ~= 0) or nil
+                end
               end
-            elseif param.id == 10 or param.id == 11 or param.id == 12 then
+            elseif param.id == 10 or param.id == 11 or param.id == 12 or param.id >= 30 then
               local outputChParam = findParam(device, 9)
               local ch = outputChParam and outputChParam.value or 1
               local cfg = pwmChannelConfig[ch]
@@ -1305,6 +1347,20 @@ local function mockPush(command, data)
                 end
                 if param.id == 12 then
                   cfg.inverted = param.value
+                end
+                if param.id == 30 then
+                  cfg.stretch = param.value
+                end
+                if param.id == 31 then
+                  cfg.failsafeMode = param.value
+                  local failsafePosParam = findParam(device, 32)
+                  if failsafePosParam then
+                    failsafePosParam.hidden = (param.value ~= 0) or nil
+                  end
+                end
+                if param.id == 32 then
+                  cfg.failsafePos = math.max(476, math.min(2523, param.value))
+                  param.value = cfg.failsafePos
                 end
               end
             end
